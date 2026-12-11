@@ -154,6 +154,8 @@ ubyte VBuff_Remainder
 ubyte ABuff_255
 ubyte ABuff_Remainder
 uword SpriteOrigAddress
+ubyte SpriteOrigBank            ; VIDKIT 2.1: VRAM bank of the 8 bpp sprite frame buffers
+bool  SPR8_HIDE                 ; VIDKIT 2.1: 8 bpp sprite buffers run over the text map (1:B000)
 uword SpriteBuffSize
 word XOrg = 0
 word YOrg = 0
@@ -516,6 +518,7 @@ sub setup_SpriteGrid(word X @R7, word Y @R9) {
    if VideoHeader.SpriteHeight==16 { sprHeiByte=sprites.SIZE_16 }
    if VideoHeader.SpriteHeight==8 { sprHeiByte=sprites.SIZE_8 }
 
+   if VideoHeader.BPP==8 { sprBank = SpriteOrigBank }   ; VIDKIT 2.1 (CalculateSprites)
    bool hb = VideoHeader.VTYPE > 20             ; high bandwidth sprite types: layout comes from SPIVID.ENGINE
    if hb {
       NumSprites = HB_NUMSPR
@@ -527,8 +530,20 @@ sub setup_SpriteGrid(word X @R7, word Y @R9) {
       ; sector (HB) videos: encoder puts frame 0's palette in row 14 and frame 1's in row 15, and frame 0
       ; is loaded into buffer 2 -> buffer 2 uses row 14, buffer 1 uses row 15 (STD sprites are the other way round)
       if VideoHeader.BPP==4 and VID_HAS_PALETTE { sprPal1 = 15 sprPal2 = 14 }
-   } else { sprBank2 = sprBank }
+   } else {
+      sprBank2 = sprBank
+      if SPR8_HIDE { hideTextLayer() }          ; VIDKIT 2.1: 8 bpp buffers over the text map
+   }
    repeat NumSprites {
+         ; VIDKIT 2.1: each sprite's data starts 0 filled, in both buffers (only the bytes the sprite shows)
+         cx16.r0 = sprBlock1Addr
+         cx16.r1L = sprBank
+         cx16.r2 = BuffAdd
+         ZeroVRAM()
+         cx16.r0 = sprBlock2Addr
+         cx16.r1L = sprBank2
+         cx16.r2 = BuffAdd
+         ZeroVRAM()
          sprites.init(sprNum, sprBank, sprBlock1Addr, sprWidByte, sprHeiByte, sprDepth, sprPal1)
          sprites.pos(sprNum, X1 as word,Y1 as word)
          sprites.init((sprNum+NumSprites) as ubyte, sprBank2, sprBlock2Addr, sprWidByte, sprHeiByte, sprDepth, sprPal2)
@@ -616,12 +631,27 @@ sub CalcFrameSize() {
 sub CalculateSprites()  {
     NumSprites = (VideoHeader.FrameWidth/VideoHeader.SpriteWidth) * (VideoHeader.FrameHeight/VideoHeader.SpriteHeight)
     SpriteOrigAddress = 0
+    SpriteOrigBank = 0
+    SPR8_HIDE = false
     SpriteBuffSize = VideoHeader.SpriteHeight as uword * VideoHeader.SpriteWidth as uword
     if VideoHeader.BPP==4 { SpriteBuffSize = SpriteBuffSize/2
-                SpriteOrigAddress = $3000}
+                SpriteOrigAddress = $3000
+                SpriteOrigBank = 1 }
     SpriteAttr_EndAddress = $FC06 + (NumSprites*16)
-    SpriteBlock2_DataAddress = SpriteOrigAddress + FrameBufferSize
-    if VideoHeader.BPP==8 { SpriteBlock2_DataAddress = SpriteBlock2_DataAddress + 512 }
+    SpriteBlock2_DataAddress = FrameBufferSize
+    if VideoHeader.BPP==8 {
+        ; VIDKIT 2.1: two buffers of frame + 512 byte palette.  They go after a 320x240 8 bpp bitmap
+        ; (1:2C00) when both fit below the character set (2 x buffer < 50170, as VIDKIT 1), so a
+        ; bitmap on layer 0 is not overwritten; over 33792 they run into the text map and the text
+        ; layer is hidden (setup_SpriteGrid).  Bigger videos still need 0:0000 (the 2.0 layout).
+        SpriteBlock2_DataAddress += 512
+        if SpriteBlock2_DataAddress < 25085 {
+            SpriteOrigAddress = $2C00
+            SpriteOrigBank = 1
+            SPR8_HIDE = SpriteBlock2_DataAddress >= 16896
+        }
+    }
+    SpriteBlock2_DataAddress += SpriteOrigAddress
 }
 
 sub calc_asize(float filesize, float numframes) -> uword {
@@ -770,7 +800,12 @@ sub SetVideoAttributes_STD() {
 
     if IS_SPRITE_VIDEO {
          if VideoHeader.BPP==4 { SetSpriteMovie4bit(mkword(VBuff_Remainder,VBuff_255), NumSprites as ubyte, SpriteAttr_EndAddress, SpriteBlock2_DataAddress) }
-         if VideoHeader.BPP==8 { SetSpriteMovie8bit(mkword(VBuff_Remainder,VBuff_255), NumSprites as ubyte, SpriteAttr_EndAddress, SpriteBlock2_DataAddress) }
+         if VideoHeader.BPP==8 {
+             SetSpriteMovie8bit(mkword(VBuff_Remainder,VBuff_255), NumSprites as ubyte, SpriteAttr_EndAddress, SpriteBlock2_DataAddress)
+             SPR8_LO_M = msb(SpriteOrigAddress)        ; VIDKIT 2.1: the engine's buffer layout (after $A009 set the 2.0 one)
+             SPR8_LO_H = %00010000 | SpriteOrigBank
+             SPR8_HI_H = SPR8_LO_H
+         }
     }
 
     if IS_BITMAP_VIDEO {
@@ -802,6 +837,49 @@ sub CHECK_BITMAP_VIDEO() -> bool {
    return ((VideoHeader.VTYPE==3) or (VideoHeader.VTYPE==8) or (VideoHeader.VTYPE==23) or (VideoHeader.VTYPE==28))
 }
 
+; VIDKIT 2.1: 0 fill a VRAM frame buffer.  R0 = address, R1L = bank (0/1), R2 = byte count.
+; Runs on across 0:FFFF into bank 1 like the frame loaders do.  Uses VERA data port 0.
+asmsub ZeroVRAM() clobbers(A,X,Y) {
+  %asm {{
+          stz cx16.VERA_CTRL
+          lda cx16.r0L
+          sta cx16.VERA_ADDR_L
+          lda cx16.r0H
+          sta cx16.VERA_ADDR_M
+          lda cx16.r1L
+          and #1
+          ora #%00010000
+          sta cx16.VERA_ADDR_H
+          ldx cx16.r2H
+          beq _part
+          ldy #0
+_page     stz cx16.VERA_DATA0
+          dey
+          bne _page
+          dex
+          bne _page
+_part     ldy cx16.r2L
+          beq _done
+_rest     stz cx16.VERA_DATA0
+          dey
+          bne _rest
+_done     rts
+       }}
+}
+
+; VIDKIT 2.1: a STD bitmap video's two frame buffers (0:0000 and 0:9800) start 0 filled.  Sprite videos
+; are cleared sprite by sprite in setup_SpriteGrid; SPI bitmap videos by B1 ClearGraphBuffer + SPIVID startplay.
+sub ClearFrameBuffers() {
+    if IS_PCM_ONLY or IS_SPRITE_VIDEO { return }
+    cx16.r0 = 0
+    cx16.r1L = 0
+    cx16.r2 = FrameBufferSize
+    ZeroVRAM()
+    cx16.r0 = $9800
+    cx16.r2 = FrameBufferSize
+    ZeroVRAM()
+}
+
 sub SETUP_PLAY_PCMSTREAM() {
     SetAudioLFN(AudioLFN)
     SET_PCM_ONLY()
@@ -809,6 +887,7 @@ sub SETUP_PLAY_PCMSTREAM() {
 }
 
 sub PrepareSTDVideoPlay() {
+    ClearFrameBuffers()
     VERAcfgvar = 0
     if VideoHeader.XAUD_FLAG == 'X' { VERAcfgvar = (VideoHeader.XCFG_BYTE & %00110000) }
     if VID_HAS_PALETTE {

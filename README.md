@@ -1,7 +1,7 @@
 # VIDKIT
 
 **A streaming media library for the Commander X16.**
-Version 2.0 · MIT-0 licensed · by Anthony W. Henry
+Version 2.1 · MIT-0 licensed · by Anthony W. Henry
 
 VIDKIT is a banked-RAM library, loaded at `$A000`, that plays video and audio
 from the SD card while your program waits. It plays the SPV videos made by the
@@ -45,7 +45,14 @@ Read `DOCUMENTS/QUICKSTART.MD` next.
 
 `VIDKIT_VERSION` (`$A03C`) returns the version in `.A` (major) and `.X`
 (minor). Carry clear means a release build; carry set means a development
-build. This release returns **2.0, carry clear**.
+build. This release returns **2.1, carry clear**.
+
+## New in 2.1
+
+- **8 bpp sprite videos keep the bitmap.** Their two frame buffers now go at 1:2C00, after a 320x240 8 bpp bitmap, whenever they fit (as VIDKIT 1 did); only bigger videos still use 0:0000. A program that plays a sprite video over its own bitmap with `MANAGE_SCREEN` off no longer loses the top of the bitmap. See *8 bpp sprite videos in VRAM* in `DOCUMENTS/VIDKIT-API-MEMMAP.md`.
+- **Frame buffers start empty.** `SETUP_SPRITEGRID` 0 fills the data of every sprite it sets up (both buffers), and bitmap videos' frame buffers are 0 filled when they start playing, so no old picture shows before the first frame. Only that memory is cleared; a bitmap or text screen outside it is kept.
+- **Hint "A" videos** are shown in their true shape (SPEC Addendum 3).
+- The public jump tables are unchanged.
 
 ## What is in the binary
 

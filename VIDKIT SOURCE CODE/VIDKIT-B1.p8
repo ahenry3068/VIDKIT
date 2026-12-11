@@ -259,7 +259,7 @@ float AudFileStartSector
 float Seeker
 
 const ubyte MAJOR = 2
-const ubyte MINOR = 0
+const ubyte MINOR = 1
 asmsub VERSION() {
   %asm {{
      lda #p8c_MAJOR

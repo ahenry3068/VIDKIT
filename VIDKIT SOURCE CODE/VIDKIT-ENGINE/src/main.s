@@ -269,8 +269,10 @@ SpriteAttrEndAddr:
 
     stz page_flag
     stz VERA_LADDR
-    stz VERA_MADDR
-    bra Hiaddr
+    lda SPR8_LO_M         ; VIDKIT 2.1: buffer 1 address and bank are settable (2.0: always 0:0000)
+    sta VERA_MADDR
+    lda SPR8_LO_H
+    bra Spr8Bank
 
 Hipage:
     ldx #$0E
@@ -286,8 +288,8 @@ HiSpriteDataLowAddr:
 HiSpriteDataMidAddr:
     lda #$48
     sta VERA_MADDR
-Hiaddr:
-    lda #%00010000
+    lda SPR8_HI_H         ; VIDKIT 2.1: buffer 2 has its own bank (2.0: bank 0)
+Spr8Bank:
     sta VERA_HADDR
 
     jsr LoadToVRAM
@@ -787,6 +789,10 @@ SETSPRITEREAD_8BPP:
         sta HiSpriteDataLowAddr+1
         lda R6H
         sta HiSpriteDataMidAddr+1
+        stz SPR8_LO_M         ; the 2.0 layout: buffer 1 at 0:0000, both buffers in bank 0.
+        lda #%00010000        ; VIDKIT-B2 sets its own layout after this call
+        sta SPR8_LO_H
+        sta SPR8_HI_H
         lda #<loadframe_8bpp
         ldx #>loadframe_8bpp
         sta loadframe_call1+1

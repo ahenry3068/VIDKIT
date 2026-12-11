@@ -156,6 +156,12 @@ VID_FRAME_NUMSECTORS := $4F
                   HB_BANK2 := $049A
                  HB_NUMSPR := $049B
               HB_HIDE_TEXT := $049C
+; ---- VIDKIT 2.1: where loadframe_8bpp puts the two 8 bpp sprite frame buffers (STD engine).
+; SETSPRITEREAD_8BPP sets the 2.0 layout (buffer 1 at 0:0000, both in bank 0); VIDKIT-B2 then writes
+; its own layout here (CalculateSprites).  Values are whole VERA_ADDR_H bytes (increment 1 + bank).
+                 SPR8_LO_M := $049E   ; buffer 1 VRAM address, middle byte (low byte is always 0)
+                 SPR8_LO_H := $049F   ; buffer 1 VERA_ADDR_H (bank)
+                 SPR8_HI_H := $04A0   ; buffer 2 VERA_ADDR_H (bank); buffer 2 low/mid come from R6
            VideoHeader_BPP := $0505
    VideoHeader_SpriteWidth := $0507
   VideoHeader_SpriteHeight := $0508

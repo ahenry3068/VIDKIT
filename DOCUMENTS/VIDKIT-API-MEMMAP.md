@@ -108,7 +108,7 @@ RESTORE Video Key Controls by storing a value of \$00 at ZP \$33 before Video Pl
 | ShowTextLayer (Turns ON Visibility of Layer 1) | A | $A02D |  |
 | ShowGraphicsLayer (Turns ON Visibility of Layer 0) | A | $A030 |  |
 | SET_VERA_VIDEOMODE<br>(Sets Full Screen Mode for the current Video Load, see Screen<br>Management topic) | A | $A039 |  |
-| SETUP_SPRITEGRID<br>(Sets up Sprite positions in a grid for Sprite Based Videos,<br>does not set full screen, Xorg, Yorg passed at R7, R8 -<br>see Screen Management topic) | B | $AA0C |  |
+| SETUP_SPRITEGRID<br>(Sets up Sprite positions in a grid for Sprite Based Videos,<br>does not set full screen, Xorg, Yorg passed at R7, R9 -<br>see Screen Management topic) | B | $AA0C |  |
 | ClearALL 3 of the Below BUFFERs with one<br>API Call. | B | $A003 |  |
 |  | ClearGraphicsBuffer<br>Clears (0 fills)<br>VRAM<br>0:0000 – 1:2BFF | B | $A015 |
 |  | ClearTextBuffer<br>Clears (0 fills)<br>VRAM<br>1:B000 – 1:EBFF | B | $A018 |
@@ -348,7 +348,10 @@ ZCMHeader {
 | $0496 (prog8 bool)<br>DEFAULT: TRUE | MANAGE_SCREEN | If MANAGE_SCREEN is True then<br>The Proper VERA Mode, Graphics<br>layer and sprites if necessary are set<br>for Video playback. If False ,<br>Developer has to do it themselves 1 |
 | $0497 - $049C | HB sprite layout | Used by the high bandwidth sprite engine (see source). |
 | $049D (prog8 bool) | HAS_ASPECT | VIDKIT 2.0. True when the open video has SHint “A”: the display aspect (width / height) is a 5 byte CBM float at $051A (VideoHeader.AspectF, overlaying Extra[1..5]). The screen is then set up as an aspect window; see Addendum #3 of the SPV format specification. Set when the video is opened, cleared by CLOSE_MEDIA. Bitmap videos only, ignored for sprite videos. |
-| $049E - $04FF | FREE | UNUSED. |
+| $049E (unsigned byte) | SPR8_LO_M | VIDKIT 2.1. 8 bpp sprite videos: VRAM address (middle byte) of the first frame buffer. Set by VIDKIT when the video is prepared (see 8 bpp sprite videos in VRAM below). |
+| $049F (unsigned byte) | SPR8_LO_H | VIDKIT 2.1. 8 bpp sprite videos: VERA_ADDR_H value (bank + increment 1) of the first frame buffer. |
+| $04A0 (unsigned byte) | SPR8_HI_H | VIDKIT 2.1. 8 bpp sprite videos: VERA_ADDR_H value of the second frame buffer. |
+| $04A1 - $04FF | FREE | UNUSED. |
 | $0500 - $051F | SPV (video) file Header | See prog8 code def and SPV<br>format document with X16 Movie<br>Maker |
 | $0520 (unsigned byte) | Volume<br>Saved PCM Volume | Can be set before Play !<br>Valid values are 0 to 15 only ! |
 | $0522 - $054D | Microsoft WAV file Header.<br>Also shared area for ZCM<br>file Header. | See prog8 code def, Also Microsoft<br>WAV/RIFF format is well<br>documented elsewhere ! |
@@ -446,6 +449,20 @@ state !. ***(routines are exposed in the library to help with this)***
 **
 
 **
+
+***8 bpp sprite videos in VRAM (VIDKIT 2.1)***
+
+An 8 bpp sprite video uses two frame buffers, each one frame plus its 512 byte palette. VIDKIT 2.1 puts them after a 320x240 8 bpp bitmap, at **1:2C00**, whenever both fit below the character set (both buffers together under 50,170 bytes, as VIDKIT 1 did), so a bitmap on layer 0 at 0:0000 survives the video. When the two buffers come to 33,792 bytes or more they run over the text map at 1:B000, and **SETUP_SPRITEGRID** hides the text layer. Videos too big for that keep the 2.0 layout, from **0:0000**, over the bitmap area.
+
+| Both buffers | Placed at | Text layer |
+|---|---|---|
+| under 33,792 bytes | 1:2C00 | kept |
+| 33,792 to 50,169 bytes | 1:2C00 | hidden by SETUP_SPRITEGRID |
+| 50,170 bytes or more | 0:0000 (as 2.0) | kept |
+
+**SETUP_SPRITEGRID** 0 fills the data of every sprite it sets up, in both buffers (standard and high bandwidth sprite videos), so call it before the sprites are shown. Bitmap videos' frame buffers are 0 filled when they start playing. Only that memory is cleared, so with **MANAGE_SCREEN** false a bitmap or text screen outside it is kept.
+
+4 bpp sprite videos are unchanged (1:3000). With **MANAGE_SCREEN** false, call **SETUP_SPRITEGRID** after the video is opened: it sets the sprites to the chosen buffers.
 
 *If the developer chooses to disable automatic mode setting, they may use** *****SET_VERA_SCREENMODE, SETUP_SPRITEGRID***** & *****RESTORE SCREEN***** with manual calls ! (see API chart). **Once a full understanding of the SPV format is achieved it is possible to bypass these and also set necessary VERA parameters manually. By combining these routines with the palette manipulation/fade routines and Layer On/Off routines it should be possible to achieve a smooth professional looking screen transition in all cases !** ***
 

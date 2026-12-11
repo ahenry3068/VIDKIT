@@ -41,6 +41,7 @@ jmp ZSMKIT_UNPAUSE           ;SYS $A039
 jmp SETSPRITEREAD_SPI        ;SYS $A03C   (INTERNAL, new: HB sprite layout + loader setup, called by VIDKIT-B1)
 
 startplay:
+   jsr ClearBM2                 ; VIDKIT 2.1: bitmap videos: buffer 2 starts 0 filled
    lda LOCK_KEYS
    bne KEYS_LOCKED
    lda #$EA
@@ -419,6 +420,7 @@ HB_FLAG_4BPP = 1
 HB_FLAG_PAL  = 2
 
 SETSPRITEREAD_SPI:
+    stz bm2_clear                   ; VIDKIT 2.1: B2 clears the HB sprite buffers
     ; ---- number of sprites per buffer N = (FrameWidth / SpriteWidth) * (FrameHeight / SpriteHeight)
     lda VideoHeader_SpriteWidth
     jeq hb_reject
@@ -836,7 +838,35 @@ hb_flags:     .byte 0
 hb_attrend_l: .byte 0
 hb_attrend_h: .byte 0
 
+; VIDKIT 2.1: SPI bitmap videos start with buffer 2 0 filled (buffer 1 is in the area B1 ClearGraphBuffer
+; clears; with SET_FRAME_51K / 62K buffer 2 runs past it).  On for the bitmap loaders, off for HB sprites.
+bm2_clear: .byte 0
+ClearBM2:
+    lda bm2_clear
+    beq @done
+    stz VERA_CTRL
+    stz VERA_LADDR
+    lda HI_PAGE_ADDR_8BIT+1      ; buffer 2, as SET_FRAME_38K / 51K / 62K set it
+    sta VERA_MADDR
+    lda HI_PAGE_HIADDR_8BIT+1
+    sta VERA_HADDR
+    lda VID_FRAME_NUMSECTORS
+    asl                          ; 2 pages a sector
+    tax
+    beq @done
+    ldy #0
+@fill:
+    stz VERA_DATA0
+    dey
+    bne @fill
+    dex
+    bne @fill
+@done:
+    rts
+
 SETVIDREAD_BITMAP:
+   lda #1
+   sta bm2_clear
    lda #<SPI_loadframe8
    ldx #>SPI_loadframe8
    sta LOADFRAME_CALL1+1
@@ -846,6 +876,8 @@ SETVIDREAD_BITMAP:
 jmp SETDEFAULT_CONTROLS
 
 SETVIDREAD_BITMAP_LOW:
+   lda #1
+   sta bm2_clear
    lda #<SPI_loadframeLOW
    ldx #>SPI_loadframeLOW
    sta LOADFRAME_CALL1+1

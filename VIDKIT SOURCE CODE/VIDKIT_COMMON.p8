@@ -224,8 +224,12 @@ extsub $0400 = Trampoline()
 &ubyte HB_BANK2 = $049A      ; buffer 2 VRAM bank
 &ubyte HB_NUMSPR = $049B     ; sprites per buffer
 &ubyte HB_HIDE_TEXT = $049C  ; non zero: frame buffers run over the text map, text layer must be hidden
-; $049D - $049F
-; $04A0 - $04AF
+; ---- VIDKIT 2.1: 8 bpp sprite frame buffers (STD engine loadframe_8bpp). SETSPRITEREAD_8BPP ($A009) sets the 2.0
+; layout (buffer 1 at 0:0000, bank 0), B2 PrepareSTD then writes the layout CalculateSprites chose. Whole VERA_ADDR_H bytes.
+&ubyte SPR8_LO_M = $049E     ; buffer 1 VRAM address, middle byte (low byte is always 0)
+&ubyte SPR8_LO_H = $049F     ; buffer 1 VERA_ADDR_H (increment 1 + bank)
+&ubyte SPR8_HI_H = $04A0     ; buffer 2 VERA_ADDR_H (buffer 2 low/mid: R6 of SETSPRITEREAD_8BPP)
+; $04A1 - $04AF
 ; $04B0 - $04BF
 ; $04C0 - $04CF
 ; $04D0 - $04DF

@@ -53,7 +53,7 @@ Public API jump table in module/memory order. Omitted table entries are for inte
 | Bank | Address | Name | Parameters |
 |---|---|---|---|
 | B | `$AA06` | RESTORE_LINES | none. Sets HSTART / VSTART and all VERA borders to full 640 x 480 scanlines |
-| B | `$AA0C` | SETUP_SPRITEGRID | X,Y origin at R7, R8. Sets sprite sizes, position and bit depth for a currently open sprite video; call manually only if `MANAGE_SCREEN` is false |
+| B | `$AA0C` | SETUP_SPRITEGRID | X,Y origin at R7, R9. Sets sprite sizes, position and bit depth for a currently open sprite video; call manually only if `MANAGE_SCREEN` is false |
 | B | `$AA15` | RESTORE_SCREEN | no parameters, but does have modifying control variables |
 | B | `$AA1B` | HOOK CONTROLS | Control1 address at R7, Control2 address at R8 |
 | B | `$AA1E` | HookControl1 | Control1 address at R7 |
